@@ -8,6 +8,8 @@ There are no icons and no cards. The page is a real-time 3D sky: the sun and moo
 
 - **Drag the tape** to move through the week and watch the sky change with it, or press play. Arrow keys work too.
 - **Find a storm.** The finder checks 55 places around the world and lists the wildest weather happening right now.
+- **Click the sky** to throw lightning. Hit the number and it jolts; keep clicking and you brew a storm.
+- **Move the cursor** to part the clouds and look around the number. Changing city flies you there.
 - **Sound** of the wind, rain and thunder, generated in the browser.
 - Celsius or Fahrenheit, shareable links, local time for every city, air quality and UV.
 

@@ -47,10 +47,32 @@ export class Ambience {
     this.rain.gain.gain.setTargetAtTime(rain * 0.22, t, 0.6)
   }
 
-  thunder() {
+  /** Air rushing past, for the flight between cities. */
+  whoosh() {
     if (!this.on) return
     const { ctx } = this
-    const t = ctx.currentTime + 0.4 + Math.random() * 1.4
+    const t = ctx.currentTime
+    const source = ctx.createBufferSource()
+    source.buffer = this.noise
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.value = 0.8
+    filter.frequency.setValueAtTime(180, t)
+    filter.frequency.exponentialRampToValueAtTime(1800, t + 0.75)
+    filter.frequency.exponentialRampToValueAtTime(140, t + 1.9)
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.exponentialRampToValueAtTime(0.7, t + 0.7)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.9)
+    source.connect(filter).connect(gain).connect(this.out)
+    source.start(t)
+    source.stop(t + 2)
+  }
+
+  thunder(delay = 0.4 + Math.random() * 1.4) {
+    if (!this.on) return
+    const { ctx } = this
+    const t = ctx.currentTime + delay
     const source = ctx.createBufferSource()
     source.buffer = this.noise
     source.playbackRate.value = 0.4

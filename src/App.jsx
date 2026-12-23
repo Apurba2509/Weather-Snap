@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Pause, Play, Search, Volume2, VolumeX } from 'lucide-react'
+import { Pause, Play, Search, Volume2, VolumeX, Zap } from 'lucide-react'
 import SkyCanvas from './components/SkyCanvas.jsx'
 import Tape from './components/Tape.jsx'
 import Finder from './components/Finder.jsx'
@@ -30,6 +30,7 @@ export default function App() {
   const sound = useRef(null)
   const loading = useRef(null)
   const tween = useRef(0)
+  const strikeSky = useRef(null)
   const [view, setView] = useState(null) // { place, data }
   const [time, setTime] = useState(nowUnix)
   const [live, setLive] = useState(true)
@@ -158,16 +159,19 @@ export default function App() {
 
   const reading = w ? showDegrees(w.temperature_2m, unit) : ''
   const moment = view && `${clock.weekday(time)}, ${clock.time(time)}`
-  const strike = useCallback(() => sound.current?.thunder(), [])
+  const strike = useCallback((delay) => sound.current?.thunder(delay), [])
+  const whoosh = useCallback(() => sound.current?.whoosh(), [])
+  const trip = view && `${view.place.lat},${view.place.lon}`
 
   return (
     <div className={`app ${bright ? 'bright' : ''} ${view ? 'ready' : ''}`}>
-      <SkyCanvas scene={scene} text={reading} stage={stage} onTone={setBright} onStrike={strike} />
+      <SkyCanvas scene={scene} text={reading} stage={stage} trip={trip} onTone={setBright} onStrike={strike} onFly={whoosh} api={strikeSky} />
 
       <header>
         <span className="brand">Weather Snap</span>
         <button className="find" onClick={() => setFinding(true)}><Search /> <span>Find a city or a storm</span></button>
         <div className="tools">
+          <button className="icon zap" aria-label="Strike lightning" title="Strike lightning, or click anywhere in the sky" onClick={() => strikeSky.current?.()}><Zap /></button>
           <button className="icon" aria-pressed={audible} aria-label="Sound of the weather" title="Sound of the weather" onClick={toggleSound}>
             {audible ? <Volume2 /> : <VolumeX />}
           </button>
@@ -179,7 +183,7 @@ export default function App() {
         <div className="stage" ref={stage} />
         <p className="status" role="status">{error || busy}</p>
         {view && (
-          <section className="ground">
+          <section className="ground" key={trip}>
             <div className="where">
               <h1>{view.place.name}<span className="hidden"> {reading}</span></h1>
               <p className="sum">
@@ -210,7 +214,7 @@ export default function App() {
             <button className="now" disabled={live} onClick={() => travel(nowUnix(), true)}>{live ? 'Live' : 'Back to now'}</button>
           </div>
           <Tape data={view.data} time={time} unit={unit} clock={clock} label={`${moment}, ${reading}`} onScrub={scrub} onJump={travel} />
-          <p className="credit">Weather data by <a href="https://open-meteo.com/">Open-Meteo</a></p>
+          <p className="credit"><span className="hint">Click the sky to throw lightning. Keep going to brew a storm. </span>Weather data by <a href="https://open-meteo.com/">Open-Meteo</a></p>
         </footer>
       )}
 

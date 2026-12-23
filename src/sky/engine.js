@@ -2,7 +2,16 @@ import { buildNoise, SIZE } from './noise.js'
 import { skyColours, heat, luminance } from './palette.js'
 import { VERTEX, CLOUDS, SCENE, LENS } from './shaders.js'
 
-const TEXT_SIZE = 768
+// Clouds are soft, so they carry the load: speed is bought there first. The
+// scene itself (numerals, hills, stars) stays at the screen's own resolution
+// until there is nothing left to give up.
+const LEVELS = [
+  { clouds: 960, steps: 32, scene: 1 },
+  { clouds: 760, steps: 28, scene: 1 },
+  { clouds: 600, steps: 24, scene: 1 },
+  { clouds: 480, steps: 22, scene: 1 },
+  { clouds: 400, steps: 18, scene: 0.85 },
+]
 
 function program(gl, fragment) {
   const p = gl.createProgram()
@@ -72,15 +81,23 @@ export class Sky {
     this.drift = [0, 0]
     this.time = 0
     this.frame = 0
-    this.quality = 1
+    this.level = 2
     this.slow = 0
     this.changed = 0
     this.before = null
     this.settled = false
     this.flash = 0
     this.nextBolt = 2
-    this.bolt = 0
+    this.bolt = [0, 0]
     this.strike = 0
+    this.hit = 0
+    this.charge = 0 // storm brewed by clicking
+    this.jolt = 0
+    this.shock = null
+    this.touch = [0, 0, 0]
+    this.touchGoal = [0, 0, 0]
+    this.warp = 0
+    this.flight = null
 
     this.clouds = program(gl, CLOUDS)
     this.scene = program(gl, SCENE)
@@ -99,7 +116,55 @@ export class Sky {
     this.resize()
   }
 
+  /** Dive through cloud; the new place takes over while nothing can be seen. */
+  fly() {
+    if (this.calm || document.hidden) return
+    this.flight = { age: this.flight ? Math.min(this.flight.age, 0.35) : 0, scene: null, text: null }
+  }
+
+  land() {
+    const { scene, text } = this.flight
+    this.flight = { age: 0.75, landed: true }
+    if (scene) this.set(scene, true)
+    if (text) this.setText(text)
+    this.charge = 0
+    this.fresh = true
+  }
+
+  /** From screen fractions (y down) to the space the shaders work in. */
+  toSky(x, y) {
+    return [(x - 0.5) * 2 * (this.canvas.width / this.canvas.height), (1 - y - this.horizon) * 2]
+  }
+
+  point(x, y, active) {
+    const [px, py] = this.toSky(x, y)
+    this.touchGoal = [px, py, active && py > 0 ? 1 : 0]
+    this.panGoal = [(x - 0.5) * 0.07, (0.5 - y) * 0.035]
+  }
+
+  /**
+   * Throw lightning at a point on screen. Returns whether it struck: flashes
+   * are held under three a second, which is the limit for photosensitivity.
+   */
+  strikeAt(x, y) {
+    const at = performance.now()
+    const target = this.toSky(x, y)
+    if (this.calm || this.flight || target[1] < 0.02 || at - (this.struck ?? -1e4) < 420) return false
+    this.struck = at
+    this.flash = 1
+    this.hit = 1
+    this.strike = Math.random() * 10
+    this.bolt = target
+    this.shock = { x, y: 1 - y, age: 0 }
+    this.charge = Math.min(1, this.charge + 0.3)
+    this.nextBolt = Math.max(this.nextBolt, 1.5)
+    const { box } = this
+    if (x > box.x && x < box.x + box.w && y > box.y && y < box.y + box.h) this.jolt = 1
+    return true
+  }
+
   set(goal, instant = false) {
+    if (this.flight && !this.flight.landed) { this.flight.scene = goal; return }
     Object.assign(this.goal, goal)
     if (instant) Object.assign(this.now, this.goal)
   }
@@ -112,6 +177,7 @@ export class Sky {
   }
 
   setText(text) {
+    if (this.flight && !this.flight.landed) { this.flight.text = text; return }
     if (text === this.text) return
     this.text = text
     this.drawText()
@@ -122,7 +188,7 @@ export class Sky {
     const { gl, ink, box, canvas } = this
     const aspect = (box.w * canvas.clientWidth) / Math.max(box.h * canvas.clientHeight, 1)
     if (!Number.isFinite(aspect) || aspect <= 0) return
-    const h = Math.round(Math.min(TEXT_SIZE, 2048 / aspect))
+    const h = Math.round(Math.min(box.h * canvas.height, 4096 / aspect))
     ink.height = h
     ink.width = Math.round(h * aspect)
     const c = ink.getContext('2d', { willReadFrequently: true })
@@ -151,10 +217,12 @@ export class Sky {
   resize() {
     if (this.gone) return
     const { gl, canvas } = this
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.25) * this.quality
+    const { clouds, scene } = LEVELS[this.level]
+    const ratio = Math.min(window.devicePixelRatio || 1, 2) * scene
     const w = Math.max(2, Math.round(canvas.clientWidth * ratio))
     const h = Math.max(2, Math.round(canvas.clientHeight * ratio))
-    if (this.sceneT?.w === w && this.sceneT?.h === h) return
+    const small = Math.min(1, clouds / Math.max(w, h))
+    if (this.sceneT?.w === w && this.sceneT?.h === h && this.cloudT.w === Math.round(w * small)) return
     canvas.width = w
     canvas.height = h
     for (const t of [this.cloudT, this.sceneT]) {
@@ -162,7 +230,6 @@ export class Sky {
       t.textures.forEach((x) => gl.deleteTexture(x))
       gl.deleteFramebuffer(t.fb)
     }
-    const small = Math.min(1, (200 + this.quality * 260) / Math.max(w, h))
     this.cloudT = target(gl, Math.round(w * small), Math.round(h * small), 2)
     this.sceneT = target(gl, w, h, 1)
     this.fresh = true
@@ -210,11 +277,11 @@ export class Sky {
     this.slow = this.slow ? this.slow * 0.96 + gap * 0.04 : gap
     if (this.frame - this.changed < 90) return
     if (this.before && this.slow > this.before.slow * 0.93) {
-      this.quality = this.before.quality
+      this.level = this.before.level
       this.settled = true
-    } else if (this.slow > 24 && this.quality > 0.45) {
-      this.before = { quality: this.quality, slow: this.slow }
-      this.quality *= 0.8
+    } else if (this.slow > 24 && this.level < LEVELS.length - 1) {
+      this.before = { level: this.level, slow: this.slow }
+      this.level++
     } else {
       this.before = null
       return
@@ -231,26 +298,53 @@ export class Sky {
     this.pan = this.pan.map((v, i) => v + (this.panGoal[i] - v) * (1 - Math.exp(-dt * 3)))
     if (!this.calm) this.time += dt
     // Clouds ride the real wind, and race when time is dragged.
+    this.rush = Math.min(1, Math.abs(hours) * 0.5)
     const push = (this.calm ? 0 : dt * (0.0012 + n.wind * 0.00016)) + (Math.abs(hours) < 30 ? hours * k * 0.022 : 0)
     this.drift[0] -= push * n.windX
     this.drift[1] += push * 0.6
 
+    this.touch = this.touch.map((v, i) => v + (this.touchGoal[i] - v) * (1 - Math.exp(-dt * (i < 2 ? 7 : 3))))
     this.flash *= Math.exp(-dt * 5)
-    if (n.storm > 0.5 && !this.calm) {
+    this.charge = Math.max(0, this.charge - dt * 0.09)
+    this.jolt *= Math.exp(-dt * 4)
+    if (this.shock && (this.shock.age += dt) > 1.1) this.shock = null
+    if (this.flight) {
+      this.flight.age += dt
+      const { age, landed } = this.flight
+      if (landed) {
+        this.warp = (1 - Math.min((age - 0.75) / 1.1, 1)) ** 3
+        if (age > 1.85) { this.flight = null; this.warp = 0 }
+      } else {
+        this.warp = Math.min(age / 0.75, 1) ** 2
+        if (age >= 0.75) this.land()
+      }
+    }
+    if ((n.storm > 0.5 || this.charge > 0.75) && !this.calm && !this.flight) {
       this.nextBolt -= dt
       if (this.nextBolt < 0) {
         this.nextBolt = 3.5 + Math.random() * 6
         this.flash = 0.9
+        this.hit = 0
+        this.struck = performance.now()
         this.strike = Math.random() * 10
         const aspect = this.canvas.width / this.canvas.height
-        this.bolt = (Math.random() * 1.6 - 0.8) * aspect
+        this.bolt = [(Math.random() * 1.6 - 0.8) * aspect, 0.03]
         this.onStrike?.()
       }
     }
   }
 
   uniforms() {
-    const n = this.now
+    const c = this.charge * this.charge * (3 - 2 * this.charge)
+    const n = {
+      ...this.now,
+      cover: this.now.cover + (1 - this.now.cover) * c * 0.95,
+      storm: Math.max(this.now.storm, c),
+      rain: this.now.snow > 0.1 ? this.now.rain : Math.max(this.now.rain, (c - 0.45) * 1.5),
+    }
+    const shake = this.hit * this.flash * this.flash * 0.02
+    const pan = this.pan.map((v) => v + (Math.random() - 0.5) * shake)
+    const hop = this.jolt * Math.abs(Math.sin(this.jolt * 9)) * 0.09
     const aspect = this.canvas.width / this.canvas.height
     const span = Math.min(aspect * 0.74, 1.7)
     // Height above the horizon, stretched so noon sits near the top of the frame.
@@ -263,7 +357,9 @@ export class Sky {
     const { box } = this
     this.tone(colours, n)
     return {
-      uTime: this.time, uHorizon: this.horizon, uDrift: this.drift, uPan: this.pan,
+      uTime: this.time, uHorizon: this.horizon, uDrift: this.drift, uPan: pan,
+      uTouch: this.touch, uHit: this.hit, uWarp: this.warp,
+      uShock: this.shock ? [this.shock.x, this.shock.y, this.shock.age * 1.7, (1 - this.shock.age / 1.1) ** 2] : [0, 0, 0, 0],
       // After dark the moon takes over as the light in the clouds.
       uSun: night > 0.6 && n.moonAlt > 0 ? moon : sun,
       uMoon: [moon[0], moon[1], n.hemisphere > 0 ? n.phase : 1 - n.phase],
@@ -273,8 +369,8 @@ export class Sky {
       uCover: n.cover, uHigh: n.high, uFog: n.fog, uWhite: n.white, uStorm: n.storm,
       uRain: n.rain, uSnow: n.snow, uSlant: n.windX * Math.min(n.wind / 60, 0.6),
       uFlash: this.flash, uBolt: this.bolt, uStrike: this.strike,
-      uFrame: this.frame % 64, uSteps: this.quality > 0.7 ? 24 : 18,
-      uBox: [(box.x + box.w / 2 - 0.5) * 2 * aspect, (1 - box.y - box.h / 2 - this.horizon) * 2, box.w * aspect, box.h],
+      uFrame: (this.frame >> 1) % 64, uSteps: LEVELS[this.level].steps,
+      uBox: [(box.x + box.w / 2 - 0.5) * 2 * aspect, (1 - box.y - box.h / 2 - this.horizon) * 2 + hop, box.w * aspect, box.h],
     }
   }
 
@@ -318,11 +414,11 @@ export class Sky {
     // Blend each noisy cloud frame into the last few: soft clouds, few steps.
     if (!this.fresh) {
       gl.enable(gl.BLEND)
-      gl.blendColor(0, 0, 0, 0.22)
+      gl.blendColor(0, 0, 0, 0.14 + 0.6 * this.rush) // no smearing while time races
       gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
     }
     // Slow, soft things only need every other frame.
-    if (this.fresh || this.frame % 2) this.draw(this.clouds, this.cloudT, u, { uNoise: this.noise })
+    if (this.fresh || this.frame % 2 || this.charge > 0) this.draw(this.clouds, this.cloudT, u, { uNoise: this.noise })
     gl.disable(gl.BLEND)
     this.fresh = false
     this.draw(this.scene, this.sceneT, u, {

@@ -23,7 +23,7 @@ export function sceneFrom(w, unix, place) {
     phase: moonPhase(unix), hemisphere: side,
     cover: clamp((w.cloud_cover ?? 0) / 100, wet || snowing ? 0.7 : 0),
     high: clamp((w.cloud_cover_high ?? 0) / 100) * 0.9,
-    fog: isFog(code) ? 1 : clamp(1 - (w.visibility ?? 24000) / 9000) * 0.8,
+    fog: isFog(code) ? 1 : clamp(1 - (w.visibility ?? 24000) / 8000) * 0.45,
     rain: wet ? clamp(0.28 + Math.sqrt(w.precipitation ?? 0) * 0.3) : 0,
     snow: snowing ? clamp(0.35 + Math.sqrt(w.snowfall ?? 0) * 0.5) : 0,
     white: clamp((w.snow_depth ?? 0) * 12 + (snowing ? 0.4 : 0)),

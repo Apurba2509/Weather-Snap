@@ -82,7 +82,8 @@ dd small { font-size: 14px; font-weight: 450; }
   header { gap: 8px; padding-top: 12px; }
   .brand, .tools { flex: none; }
   .brand { display: none; }
-  .find { flex: 1; padding: 0 16px; }
+  .find { flex: 1; padding: 0 12px; gap: 8px; font-size: 14px; white-space: nowrap; }
+  .tools { gap: 0; }
   .ground { padding-top: 34px; gap: 16px; }
   .sum { font-size: 16px; margin-top: 6px; }
   dl { gap: 10px 12px; }
@@ -91,3 +92,11 @@ dd small { font-size: 14px; font-weight: 450; }
   dd small { display: block; font-size: 13px; white-space: normal; line-height: 1.2; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; transition: none !important; } }
+
+.stage { cursor: crosshair; }
+.ground h1, .ground .sum, .ground dl { animation: arrive .9s cubic-bezier(.2, .8, .2, 1) .5s backwards; }
+.ground .sum { animation-delay: .6s; }
+.ground dl { animation-delay: .7s; }
+@keyframes arrive { from { opacity: 0; transform: translateY(28px); } }
+@media (max-width: 640px) { .hint { display: block; } }
+@media (prefers-reduced-motion: reduce) { .zap, .hint { display: none; } }

@@ -22,12 +22,14 @@ vec2 toP(vec2 frag) { return (frag / uRes - vec2(0.5, uHorizon)) * vec2(uRes.x /
 `
 
 export const CLOUDS = `${HEAD}
-uniform float uCover, uStorm, uFlash, uBolt, uFrame, uSteps;
+uniform float uCover, uStorm, uFlash, uFrame, uSteps;
+uniform vec2 uBolt;
+uniform vec3 uTouch;
 layout(location = 0) out vec4 oBack;
 layout(location = 1) out vec4 oFront;
 const float LO = 1.0, HI = 2.3;
 
-float relief;
+float relief, parted;
 float density(vec3 q, float fine) {
   float h = (q.y - LO) / (HI - LO);
   if (h < 0.0 || h > 1.0) return 0.0;
@@ -36,6 +38,7 @@ float density(vec3 q, float fine) {
   relief = base;
   float dome = smoothstep(0.0, 0.12, h) * smoothstep(1.0, mix(0.25, 0.7, uCover), h);
   float d = base * mix(dome, 1.0, 0.25) - (1.0 - uCover * 0.98);
+  d -= parted * 0.22;
   if (d <= 0.0) return 0.0;
   if (fine <= 0.0) return clamp(d * dome * 5.0, 0.0, 1.0);
   float e = textureLod(uNoise, s * 4.3 + vec3(0.0, -uTime * 0.004, 0.0), 0.0).g;
@@ -47,11 +50,15 @@ void main() {
   oBack = oFront = vec4(0.0);
   vec2 p = toP(gl_FragCoord.xy) + uPan * 0.5;
   if (p.y < 0.035 || uCover < 0.02) return;
+  // Clouds open up around the pointer.
+  vec2 away = p - uTouch.xy;
+  parted = uTouch.z * exp(-dot(away, away) * (3.0 + 5.0 * textureLod(uNoise, vec3(p * 0.5, uTime * 0.02), 0.0).r));
   vec3 ray = vec3(p, 1.5);
   float len = length(ray);
   float t0 = LO / p.y, t1 = min(HI / p.y, t0 + 14.0);
   float dt = (t1 - t0) / uSteps;
-  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uFrame * 0.61803);
+  // Unpatterned, so what noise remains reads as grain and filters away.
+  float jitter = fract(hash2(gl_FragCoord.xy * 0.731) + uFrame * 0.61803);
   vec3 sun = normalize(vec3(uSun.x, max(uSun.y, 0.16), 1.5));
   float mu = dot(ray / len, sun);
   float phase = 0.62 + 0.9 * pow(max(mu, 0.0), 6.0) + 2.2 * pow(max(mu, 0.0), 40.0);
@@ -64,14 +71,14 @@ void main() {
     vec3 q = ray * t;
     float d = density(q, 1.0);
     if (d > 0.01) {
-      float belly = mix(1.25, 0.55, relief);
+      float belly = mix(1.45, 0.4, relief);
       float shade = density(q + sun * 0.14, 1.0) + density(q + sun * 0.36, 0.0) * 0.9 * 1.6 + density(q + sun * 0.8, 0.0) * 2.4;
       float beer = exp(-shade * (0.75 + uStorm)) ;
       float powder = 1.0 - 0.55 * exp(-d * 5.0);
       float h = clamp((q.y - LO) / (HI - LO), 0.0, 1.0);
       vec3 c = uLight * beer * phase * powder + uAmbient * mix(0.42, 0.95, h) * mix(1.0, belly, uCover) * (1.0 - 0.45 * uStorm);
-      c += vec3(0.75, 0.82, 1.0) * uFlash * exp(-length(q.xz / q.z - vec2(uBolt / 1.5, 1.0)) * 2.2) * 2.2;
-      float a = 1.0 - exp(-d * dt * len * 2.6);
+      c += vec3(0.75, 0.82, 1.0) * uFlash * exp(-length(q.xz / q.z - vec2(uBolt.x / 1.5, 1.0)) * 2.2) * 2.2;
+      float a = 1.0 - exp(-d * dt * len * 2.6 * (1.0 - parted * 0.8));
       a *= exp(-max(t - 7.0, 0.0) * 0.11);
       acc += vec4(c * a, a) * (1.0 - acc.a);
       if (acc.a > 0.985) break;
@@ -91,10 +98,32 @@ uniform sampler2D uBack, uFront, uDigits;
 uniform vec3 uZenith, uMid, uHorizonC, uGlow, uHeat;
 uniform vec3 uMoon;
 uniform vec4 uBox;
-uniform float uNight, uCover, uHigh, uFog, uWhite, uFlash, uBolt, uStrike, uSunUp, uGloom;
+uniform float uNight, uCover, uHigh, uFog, uWhite, uFlash, uStrike, uHit, uSunUp, uGloom;
+uniform vec2 uBolt;
 out vec4 o;
 
 float n2(vec2 q) { return textureLod(uNoise, vec3(q, 0.37), 0.0).r; }
+
+// Smooth cubic upsampling, with the edges broken up by fine noise so clouds
+// keep crisp, curling outlines at any screen size.
+vec2 fray(vec2 uv, vec2 p) {
+  vec2 q = vec2(p.x, p.y * 1.6) / (0.45 + max(p.y, 0.0)) + uDrift * 6.0;
+  vec2 a = textureLod(uNoise, vec3(q * 1.3, 0.37), 0.0).rg;
+  vec2 b = textureLod(uNoise, vec3(q * 3.1, 0.61), 0.0).rg;
+  return uv + (a - 0.5 + (b - 0.5) * 0.6) * vec2(0.0045, 0.0065);
+}
+
+vec4 cloud(sampler2D t, vec2 uv) {
+  vec2 size = vec2(textureSize(t, 0));
+  vec2 st = uv * size - 0.5, i = floor(st), f = st - i;
+  vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+  vec2 w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 a = w0 + w1, b = w2 + w3;
+  vec2 lo = (i - 0.5 + w1 / a) / size, hi = (i + 1.5 + w3 / b) / size;
+  vec4 soft = (texture(t, lo) * a.x + texture(t, vec2(hi.x, lo.y)) * b.x) * a.y
+            + (texture(t, vec2(lo.x, hi.y)) * a.x + texture(t, hi) * b.x) * b.y;
+  return clamp(mix(soft, texture(t, uv), 0.6), 0.0, 1.0);
+}
 
 vec3 sky(vec2 p) {
   float y = clamp(p.y / 1.35, 0.0, 1.0);
@@ -149,15 +178,29 @@ float numeral(vec2 at) {
   return textureLod(uDigits, vec2(q.x, 1.0 - q.y), 0.0).r;
 }
 
-float bolt(vec2 p) {
-  float x = uBolt, w = 0.0;
-  float s = uStrike * 7.0;
-  for (float k = 1.0; k < 5.0; k++) {
-    float f = p.y * 3.0 * exp2(k) + s;
-    x += (mix(hash(floor(f) + k * 9.0), hash(floor(f) + 1.0 + k * 9.0), fract(f)) - 0.5) * 0.36 / exp2(k * 0.8);
+float wander(float y, float seed) {
+  float x = 0.0;
+  for (float k = 1.0; k < 6.0; k++) {
+    float f = y * 3.0 * exp2(k) + seed;
+    x += (mix(hash(floor(f) + k * 9.0), hash(floor(f) + 1.0 + k * 9.0), fract(f)) - 0.5) * 0.4 / exp2(k * 0.8);
   }
-  float d = abs(p.x - x);
-  return (0.0022 / (d + 0.0008) + exp(-d * 16.0) * 0.3) * smoothstep(1.1, 0.8, p.y);
+  return x;
+}
+
+// The channel always passes through its target; forks split off on the way.
+float bolt(vec2 p) {
+  float seed = uStrike * 7.0, end = uBolt.y;
+  float path = uBolt.x + wander(p.y, seed) - wander(end, seed);
+  float d = abs(p.x - path);
+  float light = (0.0032 / (d + 0.0008) + exp(-d * 14.0) * 0.32) * smoothstep(end - 0.012, end + 0.012, p.y);
+  for (float k = 1.0; k < 4.0; k++) {
+    float root = end + (1.4 - end) * (0.2 + 0.22 * k);
+    float down = root - p.y;
+    float side = mod(k, 2.0) * 2.0 - 1.0;
+    float fork = uBolt.x + wander(root, seed) - wander(end, seed) + side * down * 0.75 + wander(p.y, seed + k * 5.0) - wander(root, seed + k * 5.0);
+    light += 0.0011 / (abs(p.x - fork) + 0.0009) * step(0.0, down) * smoothstep(0.42, 0.05, down);
+  }
+  return light;
 }
 
 // Premultiplied, nearest ridge first, so hidden ones are never computed.
@@ -218,26 +261,28 @@ void main() {
     c = mix(c, uLight * 0.62 + uAmbient * 0.6, smoothstep(0.45, 1.0, wisp) * uHigh * 0.55 * smoothstep(0.02, 0.35, p.y));
   }
 
-  vec4 back = texture(uBack, uv);
+  vec2 frayed = fray(uv, p);
+  vec4 back = uCover > 0.02 ? cloud(uBack, frayed) : vec4(0.0);
   c = c * (1.0 - back.a) + back.rgb * back.rgb;
-  if (uFlash > 0.01 && p.y > 0.0) c += vec3(0.8, 0.85, 1.0) * bolt(p) * uFlash * 1.6;
+  if (uFlash > 0.01 && uHit < 0.5) c += vec3(0.8, 0.85, 1.0) * bolt(p) * uFlash * 1.6;
 
   // The numerals: a slab of solid colour standing in the valley. Its sides
   // recede towards the vanishing point on the horizon, as a building's would.
   vec2 dp = p + uPan;
   vec2 duv = (dp - uBox.xy) / uBox.zw * 0.5 + 0.5;
-  float face = numeral(dp);
+  float face = numeral(dp), solid = face;
   vec3 tint = mix(vec3(1.0), uLight / max(max(uLight.r, uLight.g), max(uLight.b, 0.01)), 0.3) * mix(1.0, 0.82, uNight);
   if (all(greaterThan(duv, vec2(-0.1))) && all(lessThan(duv, vec2(1.1)))) {
-    vec2 vanish = vec2(uPan.x * 3.0, 0.02);
+    vec2 vanish = vec2(uPan.x * 16.0, 0.02 - uPan.y * 10.0);
     float side = 0.0, depth = 0.0;
-    bool close = textureLod(uDigits, clamp(vec2(duv.x, 1.0 - duv.y), 0.0, 1.0), 6.0).r > 0.004;
+    bool close = textureLod(uDigits, clamp(vec2(duv.x, 1.0 - duv.y), 0.0, 1.0), 8.0).r > 0.0;
     for (float i = 1.0; i <= 14.0 && close && face < 0.99; i++) {
       float m = numeral(vanish + (dp - vanish) * (1.0 + i * 0.0085));
       if (m > side) { side = m; depth = i / 14.0; }
     }
     vec3 flank = uHeat * uHeat * tint * mix(0.42, 0.24, depth) + uAmbient * 0.07;
-    c = mix(c, mix(flank, uHorizonC, 0.12 + uFog * 0.3), side);
+    c = mix(c, mix(flank, uHorizonC, 0.05 + uFog * 0.3), side);
+    solid = max(face, side);
     float up = clamp(duv.y, 0.0, 1.0);
     vec3 body = uHeat * tint * (0.80 + 0.24 * up);
     // Shadows of passing cloud slide over the face.
@@ -247,20 +292,26 @@ void main() {
     c = mix(c, body, face);
   }
 
-  vec4 front = texture(uFront, uv);
+  vec4 front = p.y > 0.4 && uCover > 0.02 ? cloud(uFront, frayed) : vec4(0.0);
   // Cloud may veil the reading but never hide it.
-  float k = 1.0 - face * 0.62;
+  float k = 1.0 - solid * 0.88;
   c = c * (1.0 - front.a * k) + front.rgb * front.rgb * k;
 
   c = mix(c, uHorizonC * 1.02, uFog * 0.82 * exp(-max(p.y, 0.0) * 2.0));
 
+  if (uFlash > 0.01 && uHit > 0.5) {
+    float near = length(p - uBolt);
+    c *= 1.0 - 0.45 * uFlash;
+    c += vec3(0.72, 0.8, 1.0) * uFlash * (bolt(p) * 2.0 + exp(-near * 5.0) * 0.9 + 0.012 / (near + 0.01));
+  }
   c = c * (1.0 - land.a) + land.rgb;
   o = vec4(sqrt(clamp(c, 0.0, 1.0)), 1.0);
 }`
 
 export const LENS = `${HEAD}
 uniform sampler2D uScene;
-uniform float uRain, uSnow, uSlant, uFlash, uNight;
+uniform float uRain, uSnow, uSlant, uFlash, uNight, uWarp;
+uniform vec4 uShock;
 out vec4 o;
 
 // Beads of water: xy = surface slope, z = coverage.
@@ -302,8 +353,33 @@ void main() {
   vec2 q = vec2(uv.x * asp, uv.y);
   vec3 b = vec3(0.0);
   if (uRain > 0.02) b = beads(q, uTime, uRain) * smoothstep(uHorizon - 0.12, uHorizon, uv.y) * smoothstep(0.0, 0.25, uRain);
-  vec3 c = texture(uScene, clamp(uv - b.xy * vec2(1.0 / asp, 1.0) * 0.075, 0.001, 0.999)).rgb;
-  c *= c;
+  vec2 at = uv - b.xy * vec2(1.0 / asp, 1.0) * 0.075;
+  // A strike sends a pressure wave across the picture.
+  if (uShock.w > 0.0) {
+    vec2 off = (uv - uShock.xy) * vec2(asp, 1.0);
+    float ring = length(off) - uShock.z;
+    at -= off / max(length(off), 0.001) * exp(-ring * ring * 260.0) * uShock.w * 0.035;
+  }
+  vec3 c = vec3(0.0);
+  if (uWarp > 0.002) {
+    // Flying to another city: the world rushes past the edges.
+    vec2 eye = vec2(0.5, uHorizon + 0.2);
+    float grain = hash2(gl_FragCoord.xy);
+    for (float i = 0.0; i < 10.0; i++) {
+      float zoom = 1.0 - uWarp * (0.25 + 0.5 * (i + grain) / 10.0);
+      vec3 t = texture(uScene, clamp(eye + (at - eye) * zoom, 0.001, 0.999)).rgb;
+      c += t * t * 0.1;
+    }
+    vec2 dir = (uv - eye) * vec2(asp, 1.0);
+    float r = length(dir), spin = atan(dir.y, dir.x);
+    float mist = textureLod(uNoise, vec3(spin * 0.477, 0.09 / (r + 0.06) + uTime * 0.7, 0.3), 0.0).r;
+    mist = mix(0.5, mist, smoothstep(0.03, 0.4, r));
+    vec3 vapour = min(uAmbient * 0.9 + uLight * 0.3, vec3(0.9)) * (0.55 + 0.6 * mist);
+    c = mix(c, vapour, smoothstep(0.2, 0.85, uWarp + (mist - 0.5) * 0.7 * uWarp * (1.0 - uWarp) * 2.0));
+  } else {
+    c = texture(uScene, clamp(at, 0.001, 0.999)).rgb;
+    c *= c;
+  }
   c *= 1.0 + b.z * (0.18 * b.y + 0.06);
   c += b.z * smoothstep(0.45, 0.8, dot(b.xy, vec2(-0.5, 0.75))) * 0.22 * (1.0 - 0.6 * uNight);
 

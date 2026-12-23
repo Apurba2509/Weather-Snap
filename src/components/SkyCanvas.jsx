@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Sky } from '../sky/engine.js'
 
 /** The living backdrop. `stage` is the element the numerals should fill. */
-export default function SkyCanvas({ scene, text, stage, onTone, onStrike }) {
+export default function SkyCanvas({ scene, text, stage, trip, onTone, onStrike, onFly, api }) {
   const canvas = useRef(null)
   const sky = useRef(null)
   const strike = useRef(onStrike)
+  const flying = useRef(onFly)
   const [failed, setFailed] = useState(false)
 
-  useEffect(() => { strike.current = onStrike }, [onStrike])
+  useEffect(() => { strike.current = onStrike; flying.current = onFly }, [onStrike, onFly])
 
   useEffect(() => {
     const el = canvas.current
@@ -43,11 +44,21 @@ export default function SkyCanvas({ scene, text, stage, onTone, onStrike }) {
 
     const move = (e) => {
       if (calm || e.pointerType === 'touch') return
-      engine.panGoal = [(e.clientX / innerWidth - 0.5) * 0.07, (0.5 - e.clientY / innerHeight) * 0.035]
+      engine.point(e.clientX / innerWidth, e.clientY / innerHeight, true)
     }
+    const leave = () => { engine.touchGoal[2] = 0 }
+    const throwAt = (x, y) => { if (engine.strikeAt(x, y)) strike.current?.(0.05) }
+    const click = (e) => {
+      if (e.target.closest('button, a, input, dialog, footer, .ground')) return
+      throwAt(e.clientX / innerWidth, e.clientY / innerHeight)
+    }
+    // For keyboards: aim somewhere on the numerals.
+    api.current = () => throwAt(0.3 + Math.random() * 0.4, engine.box.y + engine.box.h * (0.3 + Math.random() * 0.4))
     const visible = () => (document.hidden ? engine.stop() : engine.start())
     const lost = (e) => { e.preventDefault(); engine.stop(); setFailed(true) }
     addEventListener('pointermove', move)
+    addEventListener('click', click)
+    document.documentElement.addEventListener('pointerleave', leave)
     document.addEventListener('visibilitychange', visible)
     el.addEventListener('webglcontextlost', lost)
     visible()
@@ -55,14 +66,27 @@ export default function SkyCanvas({ scene, text, stage, onTone, onStrike }) {
       observer.disconnect()
       removeEventListener('scroll', measure)
       removeEventListener('pointermove', move)
+      removeEventListener('click', click)
+      document.documentElement.removeEventListener('pointerleave', leave)
+      api.current = null
       document.removeEventListener('visibilitychange', visible)
       el.removeEventListener('webglcontextlost', lost)
       engine.dispose()
       sky.current = null
     }
-  }, [stage, onTone])
+  }, [stage, onTone, api])
 
   const started = useRef(false)
+  const lastTrip = useRef(null)
+  // Must run before the effects below, so the new city waits for the cloud.
+  useEffect(() => {
+    if (!trip) return
+    if (lastTrip.current && lastTrip.current !== trip && sky.current) {
+      sky.current.fly()
+      flying.current?.()
+    }
+    lastTrip.current = trip
+  }, [trip])
   useEffect(() => {
     if (!scene || !sky.current) return
     sky.current.set(scene, !started.current)
