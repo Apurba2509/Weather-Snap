@@ -44,7 +44,7 @@ Without WebGL2 the page falls back to a flat sky with the same readings. It also
 
 ## Data
 
-Weather, air quality and city search come from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Its free API is for **non-commercial use**; a site that runs ads needs one of their paid plans. "Use my location" sends the coordinates to Open-Meteo, and to [BigDataCloud](https://www.bigdatacloud.com/) to look up the town name.
+Weather, air quality and city search come from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Its free API is for **non-commercial use**. "Use my location" sends the coordinates to Open-Meteo, and to [BigDataCloud](https://www.bigdatacloud.com/) to look up the town name.
 
 ## License
 
