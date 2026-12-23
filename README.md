@@ -1,101 +1,51 @@
-# 🌍 Weather Snap
+# Weather Snap
 
-**Weather Snap** is a sleek and modern weather app built with **React**, **Tailwind CSS**, and **Vite**. It allows you to get real-time weather updates for any city in the world using the **OpenWeatherMap API**.
+The weather for any city, shown as the actual sky above it.
 
-![Weather Snap UI](preview.png) <!-- Optional: Add a screenshot if you like -->
+![Weather Snap](preview.png)
 
----
+There are no icons and no cards. The page is a real-time 3D sky: the sun and moon are where they really are over that city, the clouds are as thick as the forecast says and drift with the wind, and rain, snow, fog and lightning appear when they are in the data. The temperature stands in the valley as a solid object, coloured by how hot it is.
 
-## ✨ Features
+- **Drag the tape** to move through the week and watch the sky change with it, or press play. Arrow keys work too.
+- **Find a storm.** The finder checks 55 places around the world and lists the wildest weather happening right now.
+- **Sound** of the wind, rain and thunder, generated in the browser.
+- Celsius or Fahrenheit, shareable links, local time for every city, air quality and UV.
 
-* 🌤️ Real-time weather data (temperature, humidity, wind)
-* 🔎 Search any city in the world
-* 🎨 Beautiful UI with smooth animations (Framer Motion)
-* 🌈 Responsive and minimal design
-* ⚡ Built with Vite for fast performance
-
----
-
-## 👷 Tech Stack
-
-* **React** – Frontend framework
-* **Vite** – Lightning fast dev server & build tool
-* **Tailwind CSS** – Utility-first styling
-* **Framer Motion** – Animations
-* **OpenWeatherMap API** – Weather data
-
----
-
-## 🚀 Getting Started
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/your-username/weather-snap.git
-cd weather-snap
-```
-
-### 2. Install Dependencies
+## Run it
 
 ```bash
 npm install
-```
-
-### 3. Add API Key
-
-Create a `.env` file in the root of the project:
-
-```env
-VITE_WEATHER_API_KEY=your_openweathermap_api_key
-```
-
-Then in your code, access it using:
-
-```js
-const API_KEY = import.meta.env.VITE_WEATHER_API_KEY;
-```
-
-> *(You can skip this step if you're using the key directly in the code.)*
-
-### 4. Run the App
-
-```bash
 npm run dev
 ```
 
-Open your browser and go to `http://localhost:5173`.
+No API key and no `.env` file needed.
 
----
+| Command | Does |
+| --- | --- |
+| `npm run build` | Production build in `dist` |
+| `npm test` | Unit tests |
+| `npm run lint` | ESLint |
 
-## 📆 Build for Production
+## How it is built
 
-```bash
-npm run build
-```
+React and Vite, plus WebGL2 written by hand with no 3D library.
 
-To preview:
+| Path | What is there |
+| --- | --- |
+| `src/lib/weather.js` | Forecast, search, air quality, and turning numbers into sentences |
+| `src/lib/astro.js` | Sun and moon positions, moon phase |
+| `src/lib/sound.js` | Synthesised wind, rain and thunder |
+| `src/sky/scene.js` | Turns a weather reading into settings for the sky |
+| `src/sky/shaders.js` | Ray-marched clouds, sky, hills, numerals, rain on glass |
+| `src/sky/engine.js` | Renderer; lowers its own resolution on slow graphics chips |
+| `src/components/` | Time tape, place finder, canvas |
 
-```bash
-npm run preview
-```
+Without WebGL2 the page falls back to a flat sky with the same readings. It also respects the reduced motion setting: no lightning flashes and no drifting.
 
----
+## Data
 
-## 🌐 API Reference
+Weather, air quality and city search come from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Its free API is for **non-commercial use**; a site that runs ads needs one of their paid plans. "Use my location" sends the coordinates to Open-Meteo, and to [BigDataCloud](https://www.bigdatacloud.com/) to look up the town name.
 
-* [OpenWeatherMap API](https://openweathermap.org/current)
+## License
 
----
-
-## 📄 License
-
-MIT © 2025 — \[Your Name]
-
----
-
-## 🙌 Acknowledgements
-
-* [Tailwind CSS](https://tailwindcss.com)
-* [Vite](https://vitejs.dev)
-* [Framer Motion](https://www.framer.com/motion/)
-* [OpenWeatherMap](https://openweathermap.org)
+MIT © 2025 Apurba Das
