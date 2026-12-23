@@ -219,8 +219,14 @@ vec4 hills(vec2 p) {
     vec3 rock = mix(vec3(0.10, 0.17, 0.22), vec3(0.012, 0.035, 0.034), near) * (uAmbient * 1.1 + uLight * 0.22 + 0.015);
     rock *= (0.75 + 0.5 * n2(vec2(x * 1.3, depth * 3.0 + i * 0.4))) * mix(1.0, exp(-depth * 1.6), near);
     if (uWhite > 0.01) {
-      float cap = uWhite * (1.0 - near * 0.93) * smoothstep(0.75, 0.2, n2(vec2(x * 0.9, depth * 1.6 + i)) + depth * 2.4);
-      rock = mix(rock, (uAmbient * 0.75 + uLight * 0.3), cap);
+      // Snow lies along the crests and thins out downhill in fine streaks,
+      // lighter on the wooded ridges, just a dusting on the nearest.
+      float streak = n2(vec2(x * 5.0, depth * 7.0 + i)) * 0.45 + n2(vec2(x * 19.0, depth * 17.0 + i)) * 0.55;
+      float reach = mix(0.24, 0.05, near);
+      float cap = uWhite * mix(0.95, 0.07, smoothstep(0.3, 1.0, near)) * smoothstep(1.1, 0.1, depth / reach + (streak - 0.5) * 0.9);
+      vec3 snow = uAmbient * 0.8 + uLight * 0.32;
+      snow = mix(snow, vec3(dot(snow, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.95, 1.0, 1.08), 0.5);
+      rock = mix(rock, snow, cap);
     }
     float air = (1.0 - near) * mix(0.62, 0.95, uFog) + near * uFog * 0.14 * exp(-depth * 6.0);
     rock = mix(rock, uHorizonC * mix(0.86, 1.0, uFog), clamp(air - depth * 0.7, 0.0, 1.0));

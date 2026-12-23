@@ -28,7 +28,7 @@ header { --ink: #fff; display: flex; align-items: center; gap: 16px; padding: 18
 .icon:hover { background: rgb(128 150 190 / .3); }
 .unit { font-weight: 650; font-size: 17px; }
 
-main { display: grid; grid-template-rows: minmax(200px, 1fr) auto; }
+main { display: grid; grid-template-rows: minmax(130px, 1fr) auto; }
 .stage { margin: 14px auto 0; width: min(100%, 1500px); }
 .status { position: absolute; top: 22px; inset-inline: 16px; margin: auto; width: fit-content; padding: 8px 18px; border-radius: 20px; background: #081024; font-weight: 500; }
 .status:empty { display: none; }
@@ -100,3 +100,26 @@ dd small { font-size: 14px; font-weight: 450; }
 @keyframes arrive { from { opacity: 0; transform: translateY(28px); } }
 @media (max-width: 640px) { .hint { display: block; } }
 @media (prefers-reduced-motion: reduce) { .zap, .hint { display: none; } }
+
+/* Short windows: give the height back to the sky. */
+@media (max-height: 800px) and (min-width: 641px) {
+  header { padding-top: 12px; }
+  .stage { margin-top: 6px; }
+  .ground { padding-top: 34px; row-gap: 14px; }
+  .sum { margin-top: 6px; }
+  dl { row-gap: 8px; }
+  .deck { padding-top: 4px; padding-bottom: 0; }
+  .credit { padding-top: 0; padding-bottom: 6px; }
+}
+@media (max-height: 700px) and (min-width: 641px) {
+  h1 { font-size: clamp(26px, 3.2vw, 42px); }
+  .sum { font-size: 16px; }
+  .ground { padding-top: 26px; }
+  dd { font-size: 18px; }
+}
+@media (max-height: 740px) and (max-width: 640px) {
+  .ground { padding-top: 22px; gap: 12px; }
+  .hint { display: none; }
+  dl { row-gap: 6px; }
+  .deck { padding-block: 4px 0; }
+}
