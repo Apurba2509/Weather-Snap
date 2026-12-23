@@ -43,7 +43,7 @@ export class Ambience {
 
   set({ wind, rain }) {
     const t = this.ctx.currentTime
-    this.wind.gain.gain.setTargetAtTime(Math.min(0.03 + wind / 110, 0.5), t, 0.6)
+    this.wind.gain.gain.setTargetAtTime(Math.min(0.14 + wind / 110, 0.6), t, 0.6)
     this.rain.gain.gain.setTargetAtTime(rain * 0.22, t, 0.6)
   }
 
