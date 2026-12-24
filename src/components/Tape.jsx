@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { heat, css } from '../sky/palette.js'
+import { heat, css } from '../world/palette.js'
 import { showDegrees } from '../lib/weather.js'
 
 const HOUR = 15 // pixels
-const HEIGHT = 148
-const CURVE = [52, 104]
-const FLOOR = 122
+const HEIGHT = 128
+const CURVE = [46, 90]
+const FLOOR = 106
 
 /** A week of weather on a strip. Drag it under the needle to move through time. */
 export default function Tape({ data, time, unit, clock, label, onScrub, onJump }) {
@@ -39,7 +39,7 @@ export default function Tape({ data, time, unit, clock, label, onScrub, onJump }
       // Daylight glows; night is left dark. Polar days may have no sunrise at all.
       if (day.sunset > day.sunrise) {
         c.fillStyle = 'rgb(255 255 255 / .075)'
-        c.fillRect(at(day.sunrise), 34, at(day.sunset) - at(day.sunrise), FLOOR - 34)
+        c.fillRect(at(day.sunrise), 30, at(day.sunset) - at(day.sunrise), FLOOR - 30)
       }
       c.fillStyle = 'rgb(255 255 255 / .4)'
       c.fillRect(Math.round(x0), 4, 1, FLOOR - 4)
@@ -57,7 +57,7 @@ export default function Tape({ data, time, unit, clock, label, onScrub, onJump }
     for (let i = from; i <= to; i++) {
       const wet = data.hourly.precipitation[i]
       if (wet > 0) {
-        const h = Math.min(8 + Math.sqrt(wet) * 17, 62)
+        const h = Math.min(7 + Math.sqrt(wet) * 15, 54)
         c.fillStyle = data.hourly.snowfall[i] > 0 ? 'rgb(240 248 255 / .85)' : 'rgb(96 178 255 / .8)'
         c.beginPath()
         c.roundRect(at(data.start + i * 3600) - HOUR / 2 + 1.5, FLOOR - h, HOUR - 3, h, [4, 4, 0, 0])

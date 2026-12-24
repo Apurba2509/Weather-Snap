@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sunPosition, moonPhase } from '../src/lib/astro.js'
 import { sampleAt, outlook, makeClock, showDegrees, rankWildest, shapeForecast } from '../src/lib/weather.js'
-import { sceneFrom } from '../src/sky/scene.js'
-import { heat, skyColours } from '../src/sky/palette.js'
+import { headingAt, sceneFrom } from '../src/world/scene.js'
+import { heat, skyColours } from '../src/world/palette.js'
 
 const DEG = 180 / Math.PI
 const START = Date.UTC(2026, 5, 1) / 1000
@@ -69,9 +69,25 @@ test('wildest list never repeats a place or invents weather', () => {
 
 test('the sun crosses left to right in the north, right to left in the south', () => {
   const w = sampleAt(forecast(), START)
-  const morning = START + 7 * 3600
-  assert.ok(sceneFrom(w, morning, { lat: 50, lon: 0 }).sunX < 0)
-  assert.ok(sceneFrom(w, START + 9 * 3600, { lat: -34, lon: 0 }).sunX > 0)
+  // How far right of centre the sun stands on screen, seen the way the camera faces.
+  const across = (hour, lat) => {
+    const unix = START + hour * 3600, { sun, solar } = sceneFrom(w, unix, { lat, lon: 0 })
+    const h = headingAt(solar, lat, unix)
+    return -sun[0] * Math.cos(h) - sun[2] * Math.sin(h)
+  }
+  assert.ok(across(6, 50) < -0.05 && across(18, 50) > 0.05)
+  assert.ok(across(8, -34) > 0.05 && across(16, -34) < -0.05)
+  assert.ok(Math.abs(across(12, 50)) < 0.05)
+  // Sunrise and sunset fall inside the picture, a third of the way from its edge.
+  for (const [hour, lat] of [[4.3, 50], [19.7, 50], [7.2, -34], [16.8, -34]]) { const x = Math.abs(across(hour, lat)); assert.ok(x > 0.2 && x < 0.52, `${x} at ${hour}h, ${lat}`) }
+})
+
+test('a scene never holds a value the shaders would choke on', () => {
+  const holes = Object.fromEntries(['temperature_2m', 'cloud_cover', 'visibility', 'wind_speed_10m', 'snow_depth', 'weather_code'].map((k) => [k, null]))
+  for (const lat of [-89, -34, 0, 22, 78]) for (const h of [0, 6, 12, 23.9]) {
+    const s = sceneFrom({ ...holes, day: { start: START } }, START + h * 3600, { lat, lon: 179 })
+    assert.ok(Object.values(s).flat().every(Number.isFinite), `latitude ${lat}, hour ${h}`)
+  }
 })
 
 test('colours stay finite at every extreme', () => {

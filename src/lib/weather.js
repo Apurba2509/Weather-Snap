@@ -186,26 +186,18 @@ export function makeClock(timeZone) {
 
 // ------------------------------------------------------- wildest right now
 
-const WORLD = `Kolkata,India,22.57,88.36|Cherrapunji,India,25.28,91.72|Delhi,India,28.65,77.23|Leh,India,34.16,77.58|Jacobabad,Pakistan,28.28,68.44|Dubai,UAE,25.2,55.27|Kuwait City,Kuwait,29.37,47.98|Singapore,Singapore,1.35,103.82|Medan,Indonesia,3.59,98.67|Jakarta,Indonesia,-6.2,106.85|Manila,Philippines,14.6,120.98|Darwin,Australia,-12.46,130.84|Alice Springs,Australia,-23.7,133.88|Sydney,Australia,-33.87,151.21|Wellington,New Zealand,-41.29,174.78|Suva,Fiji,-18.14,178.44|Tokyo,Japan,35.69,139.69|Sapporo,Japan,43.06,141.35|Yakutsk,Russia,62.03,129.73|Oymyakon,Russia,63.46,142.79|Ulaanbaatar,Mongolia,47.91,106.88|Reykjavík,Iceland,64.14,-21.94|Tromsø,Norway,69.65,18.96|Bergen,Norway,60.39,5.32|Longyearbyen,Svalbard,78.22,15.64|London,United Kingdom,51.51,-0.13|Paris,France,48.85,2.35|Zermatt,Switzerland,46.02,7.75|Istanbul,Türkiye,41.01,28.95|Cairo,Egypt,30.06,31.25|Kinshasa,DR Congo,-4.33,15.31|Kampala,Uganda,0.32,32.58|Lagos,Nigeria,6.45,3.39|Antananarivo,Madagascar,-18.91,47.54|Cape Town,South Africa,-33.93,18.42|Johannesburg,South Africa,-26.2,28.04|Timbuktu,Mali,16.77,-3.01|Manaus,Brazil,-3.1,-60.02|São Paulo,Brazil,-23.55,-46.64|La Paz,Bolivia,-16.5,-68.15|Ushuaia,Argentina,-54.81,-68.31|Punta Arenas,Chile,-53.16,-70.91|Bogotá,Colombia,4.61,-74.08|Mexico City,Mexico,19.43,-99.13|Miami,United States,25.77,-80.19|New York,United States,40.71,-74.01|Chicago,United States,41.85,-87.65|Denver,United States,39.74,-104.98|San Francisco,United States,37.77,-122.42|Seattle,United States,47.61,-122.33|Honolulu,United States,21.31,-157.86|Utqiaġvik,United States,71.29,-156.79|Yellowknife,Canada,62.46,-114.35|St. John's,Canada,47.56,-52.71|Nuuk,Greenland,64.18,-51.72`
+export const WORLD = `Kolkata,India,22.57,88.36|Cherrapunji,India,25.28,91.72|Delhi,India,28.65,77.23|Leh,India,34.16,77.58|Jacobabad,Pakistan,28.28,68.44|Dubai,UAE,25.2,55.27|Kuwait City,Kuwait,29.37,47.98|Singapore,Singapore,1.35,103.82|Medan,Indonesia,3.59,98.67|Jakarta,Indonesia,-6.2,106.85|Manila,Philippines,14.6,120.98|Darwin,Australia,-12.46,130.84|Alice Springs,Australia,-23.7,133.88|Sydney,Australia,-33.87,151.21|Wellington,New Zealand,-41.29,174.78|Suva,Fiji,-18.14,178.44|Tokyo,Japan,35.69,139.69|Sapporo,Japan,43.06,141.35|Yakutsk,Russia,62.03,129.73|Oymyakon,Russia,63.46,142.79|Ulaanbaatar,Mongolia,47.91,106.88|Reykjavík,Iceland,64.14,-21.94|Tromsø,Norway,69.65,18.96|Bergen,Norway,60.39,5.32|Longyearbyen,Svalbard,78.22,15.64|London,United Kingdom,51.51,-0.13|Paris,France,48.85,2.35|Zermatt,Switzerland,46.02,7.75|Istanbul,Türkiye,41.01,28.95|Cairo,Egypt,30.06,31.25|Kinshasa,DR Congo,-4.33,15.31|Kampala,Uganda,0.32,32.58|Lagos,Nigeria,6.45,3.39|Antananarivo,Madagascar,-18.91,47.54|Cape Town,South Africa,-33.93,18.42|Johannesburg,South Africa,-26.2,28.04|Timbuktu,Mali,16.77,-3.01|Manaus,Brazil,-3.1,-60.02|São Paulo,Brazil,-23.55,-46.64|La Paz,Bolivia,-16.5,-68.15|Ushuaia,Argentina,-54.81,-68.31|Punta Arenas,Chile,-53.16,-70.91|Bogotá,Colombia,4.61,-74.08|Mexico City,Mexico,19.43,-99.13|Miami,United States,25.77,-80.19|New York,United States,40.71,-74.01|Chicago,United States,41.85,-87.65|Denver,United States,39.74,-104.98|San Francisco,United States,37.77,-122.42|Seattle,United States,47.61,-122.33|Honolulu,United States,21.31,-157.86|Utqiaġvik,United States,71.29,-156.79|Yellowknife,Canada,62.46,-114.35|St. John's,Canada,47.56,-52.71|Nuuk,Greenland,64.18,-51.72`
   .split('|').map((row) => {
     const [name, country, lat, lon] = row.split(',')
     return { name, country, region: '', lat: +lat, lon: +lon }
   })
 
-let wild = null
-
-/** Checks 55 places in one request and picks out the most extreme of them. */
-export async function findWildest() {
-  if (wild && Date.now() - wild.at < FRESH) return wild.list
-  const rows = await getJSON(FORECAST, {
-    latitude: WORLD.map((p) => p.lat).join(),
-    longitude: WORLD.map((p) => p.lon).join(),
-    current: 'temperature_2m,weather_code,wind_speed_10m,precipitation,cloud_cover',
-  })
-  const list = rankWildest(WORLD.map((place, i) => ({ place, now: rows[i].current })), Date.now() / 1000)
-  wild = { at: Date.now(), list }
-  return list
-}
+/** The most extreme of the places we keep an eye on, from the planet's data. */
+export const wildestOf = (spots, unix = Date.now() / 1000) =>
+  rankWildest(WORLD.map((place, i) => {
+    const [temperature_2m, weather_code, wind_speed_10m, precipitation, cloud_cover] = spots[i]
+    return { place, now: { temperature_2m, weather_code, wind_speed_10m, precipitation, cloud_cover } }
+  }), unix)
 
 export function rankWildest(spots, unix) {
   const taken = new Set()

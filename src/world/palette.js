@@ -18,7 +18,7 @@ const KEYS = [
 ]
 const PARTS = ['zenith', 'mid', 'horizon', 'glow', 'light', 'ambient']
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
-export const luminance = ([r, g, b]) => r * 0.2126 + g * 0.7152 + b * 0.0722
+const luminance = ([r, g, b]) => r * 0.2126 + g * 0.7152 + b * 0.0722
 
 export function skyColours(alt, gloom) {
   const a = Math.min(Math.max(alt, -18), 90)
@@ -38,7 +38,7 @@ export function skyColours(alt, gloom) {
 }
 
 const HEAT = [
-  [-25, '#b9a2ff'], [-10, '#a9c4ff'], [0, '#d3f1ff'], [9, '#f4fbe6'], [17, '#ffef9e'],
+  [-25, '#b9a0ff'], [-10, '#93b2ff'], [0, '#8fd8ff'], [7, '#86eee0'], [13, '#cdeea6'], [18, '#fdeb7e'],
   [25, '#ffcf3f'], [32, '#ff9226'], [39, '#ff5630'], [46, '#f02a4c'],
 ]
 const HEAT_LINEAR = HEAT.map(([t, hex]) => [t, linear(hex)])

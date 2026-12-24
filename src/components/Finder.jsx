@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { LocateFixed, X } from 'lucide-react'
-import { searchPlaces, findWildest, showDegrees } from '../lib/weather.js'
-import { heat, css } from '../sky/palette.js'
+import { searchPlaces, showDegrees, wildestOf } from '../lib/weather.js'
+import { loadPlanet } from '../lib/planet.js'
+import { heat, css } from '../world/palette.js'
 
 export default function Finder({ unit, onPick, onLocate, onClose }) {
   const dialog = useRef(null)
@@ -15,7 +16,7 @@ export default function Finder({ unit, onPick, onLocate, onClose }) {
 
   useEffect(() => {
     let live = true
-    findWildest().then((list) => live && setWild(list), () => live && setWild([]))
+    loadPlanet().then((p) => live && setWild(p.spots ? wildestOf(p.spots) : []), () => live && setWild([]))
     return () => { live = false }
   }, [])
 

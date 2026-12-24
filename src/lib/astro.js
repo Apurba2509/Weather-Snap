@@ -60,3 +60,11 @@ export function moonPhase(unix) {
   )
   return 0.5 + (0.5 * inc * (angle < 0 ? -1 : 1)) / PI
 }
+
+/** The spot on Earth where the sun is straight overhead, in degrees. */
+export function subsolarPoint(unix) {
+  const d = daysSinceJ2000(unix)
+  const { ra, dec } = sunCoords(d)
+  const lon = ra / RAD - (280.16 + 360.9856235 * d)
+  return { lat: dec / RAD, lon: ((((lon + 180) % 360) + 360) % 360) - 180 }
+}
